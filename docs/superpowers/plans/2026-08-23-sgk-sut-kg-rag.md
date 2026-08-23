@@ -853,8 +853,13 @@ def test_gercek_pdf_ayristirmasi():
     assert len(numaralar) == len(set(numaralar))
     assert len(numaralar) > 450
 
-    # 4.2.6 alt agaci tam olarak bu olmali
-    alt_agac = [n for n in numaralar if n.startswith("4.2.6") and len(n) <= 9]
+    # 4.2.6 alt agaci tam olarak bu olmali.
+    # Ayrac-duyarli sinir sarti: duz startswith("4.2.6") alakasiz kardesleri
+    # (4.2.60 ... 4.2.69) da yakalar ve testi yanlis yere kirmizi yapar.
+    alt_agac = [
+        n for n in numaralar
+        if n == "4.2.6" or n.startswith("4.2.6.") or n.startswith("4.2.6-")
+    ]
     assert alt_agac == [
         "4.2.6", "4.2.6.A",
         "4.2.6.A-1", "4.2.6.A-2", "4.2.6.A-3", "4.2.6.A-4", "4.2.6.A-5",
@@ -946,7 +951,14 @@ def maddeleri_ayristir(metin: str, satir_sayfa: list[int]) -> AyristirmaSonucu:
             redler.append(RedKaydi(satir_no, aday, gerekce, satir))
             continue
 
-        if numara.gecerli_baslik_mi(aday, mevcut):
+        # Bootstrap: ilk kabul edilen baslik kosulsuz kabul edilir. Sira dogrulamasi
+        # bir onceki baslika gore calisir; belgenin ilk basligi icin boyle bir referans
+        # yoktur ve KOK'ten soguk bir sicrama (orn. dogrudan 4.2.6) zincir kontrolune
+        # takilir. `basliklar` bir kez dolduktan sonra asla bosalmaz, dolayisiyla bu dal
+        # dokuman basina yalnizca bir kez tetiklenir.
+        if not basliklar:
+            kabul = aday
+        elif numara.gecerli_baslik_mi(aday, mevcut):
             kabul = aday
         else:
             kabul = numara.duzelt(aday, mevcut)
@@ -1031,6 +1043,11 @@ import typer
 from sut_kg import config
 
 app = typer.Typer(help="SGK SUT Knowledge Graph & RAG araclari")
+
+
+@app.callback()
+def ana() -> None:
+    """Typer tek komutlu uygulamayi duzlestirir; bu callback alt-komut modunu zorlar."""
 
 
 @app.command()
