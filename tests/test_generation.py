@@ -37,9 +37,11 @@ def test_ollama_prompt_baglami_ve_soruyu_icerir():
     assert "belirtilmemiş" in prompt.lower()
 
 
-def test_ollama_erisilemezse_extractive_secilir(monkeypatch):
+def test_ollama_erisilemezse_extractive_secilir(monkeypatch, capsys):
     monkeypatch.setattr(OllamaUretici, "erisilebilir", lambda self: False)
     assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
 
 
 def test_ollama_erisilebilirse_ollama_secilir(monkeypatch):
@@ -51,6 +53,114 @@ def test_ollama_hata_verirse_anlasilir_mesaj(monkeypatch):
     def patlat(*args, **kwargs):
         raise httpx.ConnectError("baglanti yok")
 
-    monkeypatch.setattr(httpx, "post", patlat)
+    monkeypatch.setattr("sut_kg.generation.httpx.post", patlat)
     with pytest.raises(RuntimeError, match="Ollama"):
         OllamaUretici().uret("soru", BAGLAM)
+
+
+# --- Bulgu 1 Regresyon Testleri: erisilebilir() model kontrolü ---
+
+
+def test_ollama_sunucu_kapaliysa_erisilemezdir(monkeypatch):
+    """Sunucu kapalı -> erisilebilir() False, uyarı 'sunucu başlat'"""
+    def sunucu_kapalı(*args, **kwargs):
+        raise httpx.ConnectError("baglanti yok")
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", sunucu_kapalı)
+    uretici = OllamaUretici()
+    assert uretici.erisilebilir() is False
+
+
+def test_ollama_model_yoksa_erisilemezdir(monkeypatch):
+    """Sunucu açık ama model yok -> erisilebilir() False"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {"models": [{"name": "qwen2.5:7b"}]}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # Varsayılan model qwen3:8b, ama sunucu qwen2.5:7b döndürüyor
+    uretici = OllamaUretici()
+    assert uretici.erisilebilir() is False
+
+
+def test_ollama_model_yüklüyse_erisilebilir(monkeypatch):
+    """Sunucu açık ve model yüklü -> erisilebilir() True"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {"models": [{"name": "qwen3:8b"}]}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    uretici = OllamaUretici()
+    assert uretici.erisilebilir() is True
+
+
+def test_uretici_sec_sunucu_kapaliysa_sunucu_baslatma_uyarisi(monkeypatch, capsys):
+    """Sunucu kapalı -> uyarı 'ollama serve' içeriyor"""
+    def sunucu_kapalı(*args, **kwargs):
+        raise httpx.ConnectError("baglanti yok")
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", sunucu_kapalı)
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "ollama serve" in captured.out
+
+
+def test_uretici_sec_model_eksikse_model_cekme_uyarisi(monkeypatch, capsys):
+    """Model yok -> uyarı 'ollama pull' içeriyor"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {"models": [{"name": "qwen2.5:7b"}]}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # Varsayılan model qwen3:8b
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "ollama pull" in captured.out
+
+
+# --- Bulgu 2 Regresyon Testi: uret() yanit ayrislmasi ---
+
+
+def test_ollama_yanit_geçersiz_json_ise_anlasilir_mesaj(monkeypatch):
+    """200 döner ama JSON geçersiz -> RuntimeError anlaşılır mesaj"""
+    class MockResponse:
+        status_code = 200
+        def raise_for_status(self):
+            pass
+        def json(self):
+            raise ValueError("Invalid JSON")
+
+    monkeypatch.setattr("sut_kg.generation.httpx.post", lambda *args, **kwargs: MockResponse())
+    with pytest.raises(RuntimeError, match="yaniti bozuk"):
+        OllamaUretici().uret("soru", BAGLAM)
+
+
+def test_ollama_yanit_response_anahtari_yoksa_anlasilir_mesaj(monkeypatch):
+    """200 döner, JSON geçerli ama 'response' anahtarı yok -> RuntimeError"""
+    class MockResponse:
+        status_code = 200
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"model": "qwen3:8b", "created_at": "..."}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.post", lambda *args, **kwargs: MockResponse())
+    with pytest.raises(RuntimeError, match="yaniti bozuk"):
+        OllamaUretici().uret("soru", BAGLAM)
+
+
+# --- Bulgu 3 Regresyon Testi: uretici_sec gecersiz ad ---
+
+
+def test_uretici_sec_gecersiz_ad_valueerror_firlat():
+    """Geçerli olmayan ad -> ValueError"""
+    with pytest.raises(ValueError, match="Geçersiz uretici"):
+        uretici_sec("olama")  # typo
+
+
+def test_uretici_sec_extractive_gecerli():
+    """extractive adı geçerli"""
+    assert uretici_sec("extractive").ad == "extractive"

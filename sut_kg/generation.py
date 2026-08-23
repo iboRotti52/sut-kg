@@ -34,10 +34,30 @@ class OllamaUretici:
         self.model = model
 
     def erisilebilir(self) -> bool:
+        """Sunucu ayakta mı VE yapılandırılan model yüklü mü?"""
         try:
             yanit = httpx.get(f"{self.url}/api/tags", timeout=2.0)
-            return yanit.status_code == 200
-        except httpx.HTTPError:
+            if yanit.status_code != 200:
+                return False
+
+            # Modeller listesini ayrıştır ve yapılandırılan modeli ara
+            veri = yanit.json()
+            if "models" not in veri:
+                return False
+
+            yüklü_modeller = {m.get("name") for m in veri.get("models", [])}
+
+            # Tam eşleşme: "qwen3:8b" tam olarak yüklü mü?
+            if self.model in yüklü_modeller:
+                return True
+
+            # Etiketsiz eşleşme: "qwen3" adı "qwen3:latest" olarak yüklü mü?
+            if ":" not in self.model:
+                # Etiketsiz model adı varsa, ":latest" ile de eşleşmeyi deneyelim
+                return f"{self.model}:latest" in yüklü_modeller
+
+            return False
+        except (httpx.HTTPError, ValueError):
             return False
 
     def prompt_kur(self, soru: str, baglam: Baglam) -> str:
@@ -60,25 +80,65 @@ class OllamaUretici:
                 timeout=180.0,
             )
             yanit.raise_for_status()
+            cevap = yanit.json()["response"].strip()
         except httpx.HTTPError as hata:
             raise RuntimeError(
                 f"Ollama'ya erisilemedi ({self.url}): {hata}. "
                 f"'ollama serve' calisiyor mu, '{self.model}' modeli indirilmis mi?"
             ) from hata
-        return yanit.json()["response"].strip()
+        except (ValueError, KeyError) as hata:
+            raise RuntimeError(
+                f"Ollama yaniti bozuk ({self.url}): {hata}. "
+                f"Sunucu saglikli mi? Yanit JSON formatinda ve 'response' anahtarini iceriyor mu?"
+            ) from hata
+        return cevap
 
 
 def uretici_sec(ad: str) -> Uretici:
-    """Ollama istendi ama erisilemiyorsa sessizce degil, uyararak extractive'e duser."""
-    if ad != "ollama":
+    """Istenen ureticiyi sec. Ollama erisilemezse uyararak extractive'e duser.
+    
+    Geçersiz ad ValueError fırlat.
+    """
+    GECERLI_ADLAR = {"extractive", "ollama"}
+
+    if ad not in GECERLI_ADLAR:
+        raise ValueError(
+            f"Geçersiz uretici adı '{ad}'. Geçerli adlar: {sorted(GECERLI_ADLAR)}"
+        )
+
+    if ad == "extractive":
         return ExtractiveUretici()
 
+    # ad == "ollama"
     ollama = OllamaUretici()
     if ollama.erisilebilir():
         return ollama
 
-    print(
-        f"UYARI: Ollama erisilemiyor ({ollama.url}). Extractive uretici kullanilacak.\n"
-        f"       Kurulum: 'ollama serve' ve 'ollama pull {ollama.model}'"
-    )
+    # Erişilemezse, sunucunun kapalı mı yoksa model mü yok, ayırt et
+    sunucu_ayakta = False
+    model_eksik = False
+    try:
+        yanit = httpx.get(f"{ollama.url}/api/tags", timeout=2.0)
+        if yanit.status_code == 200:
+            sunucu_ayakta = True
+            veri = yanit.json()
+            yüklü_modeller = {m.get("name") for m in veri.get("models", [])}
+            if ollama.model not in yüklü_modeller:
+                model_eksik = True
+    except httpx.HTTPError:
+        pass
+
+    if sunucu_ayakta and model_eksik:
+        print(
+            f"UYARI: Ollama sunucusu çalışıyor ama '{ollama.model}' modeli yüklü değil.\n"
+            f"       Model indir: 'ollama pull {ollama.model}'\n"
+            f"       Extractive uretici kullanilacak."
+        )
+    else:
+        print(
+            f"UYARI: Ollama erisilemiyor ({ollama.url}).\n"
+            f"       Sunucu başlat: 'ollama serve'\n"
+            f"       Extractive uretici kullanilacak."
+        )
+
     return ExtractiveUretici()
