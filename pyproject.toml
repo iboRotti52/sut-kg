@@ -1,0 +1,34 @@
+[project]
+name = "sut-kg"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pypdf>=5.0",
+    "sentence-transformers>=3.0",
+    "chromadb>=1.5",
+    "neo4j>=5.20",
+    "typer>=0.12",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "streamlit>=1.36",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+sut = "sut_kg.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sut_kg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "yavas: gercek PDF veya model indirmesi gerektiren testler",
+    "neo4j: calisan bir Neo4j instance'i gerektiren testler",
+]
