@@ -114,3 +114,22 @@ def test_belgedeki_yazim_hatasi_en_az_degisiklikle_duzeltilir():
 
 def test_duzeltilemeyen_aday_none_doner():
     assert numara.duzelt("3.500", "3.2.1") is None
+
+
+def test_siralama_anahtari_sayisal_sirayi_korur():
+    numaralar = ["4.2.10", "4.2.9", "4.2.1"]
+    assert sorted(numaralar, key=numara.siralama_anahtari) == ["4.2.1", "4.2.9", "4.2.10"]
+
+
+def test_siralama_anahtari_harfleri_turk_alfabesine_gore_sirala():
+    numaralar = ["2.4.4.Ö", "2.4.4.O", "2.4.4.C", "2.4.4.Ç"]
+    assert sorted(numaralar, key=numara.siralama_anahtari) == [
+        "2.4.4.C", "2.4.4.Ç", "2.4.4.O", "2.4.4.Ö",
+    ]
+
+
+def test_siralama_anahtari_ust_madde_once_gelir():
+    numaralar = ["4.2.6.A-1", "4.2.6", "4.2.6.A"]
+    assert sorted(numaralar, key=numara.siralama_anahtari) == [
+        "4.2.6", "4.2.6.A", "4.2.6.A-1",
+    ]

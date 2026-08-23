@@ -113,6 +113,18 @@ def _ayrac_farki(a: str, b: str) -> int:
     )
 
 
+def siralama_anahtari(no: str) -> tuple:
+    """Dogal siralama: 4.2.9 < 4.2.10, harfler Turk alfabesi sirasinda."""
+    anahtar = []
+    for bilesen in bilesenler(no):
+        if bilesen.isdigit():
+            anahtar.append((0, int(bilesen), ""))
+        else:
+            indeks = HARFLER.index(bilesen) if bilesen in HARFLER else len(HARFLER)
+            anahtar.append((1, indeks, bilesen))
+    return tuple(anahtar)
+
+
 def duzelt(aday: str, mevcut: str) -> str | None:
     """Sira dogrulamasi basarisizsa en az ayrac degisikligiyle gecerli olani dondur."""
     gecerliler = [
