@@ -7,6 +7,7 @@ from sut_kg.modeller import Chunk, Madde
 
 _CUMLE_SONU = re.compile(r"[.!?]\s")
 _FIKRA_SINIRI = re.compile(r"(?m)^\s*(?=\(\d{1,2}\)\s)")
+_BASLIK_SINIRINDAN = re.compile(r"^[\d.A-Za-z]+\s*-")
 
 
 def duz_chunkla(metin: str) -> list[Chunk]:
@@ -35,7 +36,7 @@ def duz_chunkla(metin: str) -> list[Chunk]:
             chunklar.append(Chunk(chunk_id=f"duz-{sira}", metin=parca.strip(), sira=sira))
             sira += 1
 
-        baslangic += max(adim, len(parca) - config.DUZ_CHUNK_OVERLAP)
+        baslangic += max(1, len(parca) - config.DUZ_CHUNK_OVERLAP)
 
     return chunklar
 
@@ -54,22 +55,51 @@ def madde_chunkla(maddeler: list[Madde]) -> list[Chunk]:
 
     for madde in maddeler:
         govde = madde.ham_metin.strip()
-        if len(govde) <= config.MADDE_CHUNK_ESIK:
-            parcalar = [govde]
-        else:
-            parcalar = [p.strip() for p in _FIKRA_SINIRI.split(govde) if p.strip()]
-            parcalar = [k for p in (parcalar or [govde]) for k in _sert_boluntule(p)]
+
+        # Eğer govde madde numarasıyla başlıyorsa (başlık satırıysa) ilk satırı sil
+        if govde:
+            ilk_satir = govde.split("\n")[0]
+            if _BASLIK_SINIRINDAN.match(ilk_satir):
+                govde = "\n".join(govde.split("\n")[1:]).strip()
 
         baslik_satiri = f"{madde.madde_no} - {madde.baslik}"
-        for sira, parca in enumerate(parcalar):
+
+        # Gövdesi olmayan madde için tek başlık chunk
+        if not govde:
             chunklar.append(
                 Chunk(
-                    chunk_id=f"{madde.madde_no}#{sira}",
-                    metin=f"{baslik_satiri}\n{parca}",
-                    sira=sira,
+                    chunk_id=f"{madde.madde_no}#0",
+                    metin=baslik_satiri,
+                    sira=0,
                     madde_no=madde.madde_no,
                     baslik=madde.baslik,
                 )
             )
+        elif len(govde) <= config.MADDE_CHUNK_ESIK:
+            # Kısa madde
+            chunklar.append(
+                Chunk(
+                    chunk_id=f"{madde.madde_no}#0",
+                    metin=f"{baslik_satiri}\n{govde}",
+                    sira=0,
+                    madde_no=madde.madde_no,
+                    baslik=madde.baslik,
+                )
+            )
+        else:
+            # Uzun madde - fıkra sınırından bölme
+            parcalar = [p.strip() for p in _FIKRA_SINIRI.split(govde) if p.strip()]
+            parcalar = [k for p in (parcalar or [govde]) for k in _sert_boluntule(p)]
+
+            for sira, parca in enumerate(parcalar):
+                chunklar.append(
+                    Chunk(
+                        chunk_id=f"{madde.madde_no}#{sira}",
+                        metin=f"{baslik_satiri}\n{parca}",
+                        sira=sira,
+                        madde_no=madde.madde_no,
+                        baslik=madde.baslik,
+                    )
+                )
 
     return chunklar
