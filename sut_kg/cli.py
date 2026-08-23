@@ -118,5 +118,84 @@ def build_graph() -> None:
     depo.kapat()
 
 
+@app.command()
+def ask(
+    soru: str,
+    mod: str = typer.Option("graph", help="duz | graph"),
+    generator: str = typer.Option("extractive", help="extractive | ollama"),
+    k: int = typer.Option(5, help="getirilecek chunk sayisi"),
+) -> None:
+    """Tek bir pipeline ile soru sorar."""
+    from sut_kg.embedding import Gomucu
+    from sut_kg.generation import uretici_sec
+    from sut_kg.pipelines.fabrika import pipeline_kur
+
+    try:
+        uretici = uretici_sec(generator)
+    except ValueError as hata:
+        typer.echo(str(hata), err=True)
+        raise typer.Exit(1)
+
+    gomucu = Gomucu()
+    try:
+        pipeline = pipeline_kur(mod, gomucu)
+    except ValueError as hata:
+        typer.echo(str(hata), err=True)
+        raise typer.Exit(1)
+    except Exception as hata:
+        typer.echo(f"'{mod}' pipeline'i kurulamadi: {hata}", err=True)
+        typer.echo("Once 'sut build-flat' / 'sut build-graph' calistirin.", err=True)
+        raise typer.Exit(1)
+
+    baglam = pipeline.ara(soru, k=k)
+    if not baglam.getirilenler:
+        typer.echo("Hicbir parca bulunamadi. Indeks bos olabilir.", err=True)
+        raise typer.Exit(1)
+
+    typer.echo(uretici.uret(soru, baglam))
+
+    if baglam.ata_zincirleri:
+        typer.echo("\nAta zincirleri:")
+        for madde_no, zincir in baglam.ata_zincirleri.items():
+            typer.echo(f"  {madde_no} <- {' <- '.join(zincir) if zincir else '(kok)'}")
+
+
+@app.command()
+def compare(
+    soru: str,
+    generator: str = typer.Option("extractive", help="extractive | ollama"),
+    k: int = typer.Option(5),
+) -> None:
+    """Iki pipeline'i ayni soru uzerinde yan yana calistirir."""
+    from sut_kg.embedding import Gomucu
+    from sut_kg.generation import uretici_sec
+    from sut_kg.pipelines.fabrika import MODLAR, pipeline_kur
+
+    try:
+        uretici = uretici_sec(generator)
+    except ValueError as hata:
+        typer.echo(str(hata), err=True)
+        raise typer.Exit(1)
+
+    gomucu = Gomucu()
+
+    for mod in MODLAR:
+        typer.echo("\n" + "=" * 70)
+        typer.echo(f"MOD: {mod}")
+        typer.echo("=" * 70)
+        try:
+            baglam = pipeline_kur(mod, gomucu).ara(soru, k=k)
+        except Exception as hata:
+            typer.echo(f"Calistirilamadi: {hata}", err=True)
+            continue
+
+        typer.echo(uretici.uret(soru, baglam))
+        bulunan = [g.chunk.madde_no for g in baglam.getirilenler if g.chunk.madde_no]
+        typer.echo(f"\nBulunan maddeler: {bulunan or '(madde bilgisi yok)'}")
+        if baglam.ata_zincirleri:
+            eklenen = {a for z in baglam.ata_zincirleri.values() for a in z}
+            typer.echo(f"Graftan eklenen atalar: {sorted(eklenen)}")
+
+
 if __name__ == "__main__":
     app()
