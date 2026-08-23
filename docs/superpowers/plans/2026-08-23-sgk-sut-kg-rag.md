@@ -1121,7 +1121,7 @@ git commit -m "feat: madde ayristirici ve sut parse komutu"
 
 `madde_chunkla` madde sınırını asla aşmaz. Madde `MADDE_CHUNK_ESIK`'ten (1200) uzunsa fıkra sınırlarından — satır başındaki `(1)`, `(2)` — bölünür. Fıkra bölmesi de yetmezse sert bir karakter tavanı uygulanır: gerçek metinde `4.2.14.C` ("Özel düzenleme yapılan ilaçlar") tek başına 161.000 karakterdir ve numaralı alt maddesi yoktur, yalnızca fıkra ve bent taşır. Her chunk'ın başına madde başlığı eklenir ki parça tek başına da bağlamını taşısın.
 
-Beklenen ölçek: düz ~1480 chunk, madde ~1920 chunk (en uzun chunk 2400 karakter).
+Ölçülen ölçek: düz **1871** chunk (0 karakter kaybı), madde **1735** chunk (en uzun 2492 karakter, başlık tekrarı 0).
 
 **Not:** `Madde.ham_metin` zaten yalnızca maddenin **kendi** metnidir — ayrıştırıcı gövdeyi bir sonraki başlığa kadar (seviye farkı gözetmeden) aldığı için alt maddelerin metni içeride tekrar etmez. Spec'in "ata maddenin kendi doğrudan metni" şartı bu sayede ek iş gerektirmez.
 
@@ -1249,7 +1249,10 @@ def duz_chunkla(metin: str) -> list[Chunk]:
             chunklar.append(Chunk(chunk_id=f"duz-{sira}", metin=parca.strip(), sira=sira))
             sira += 1
 
-        baslangic += max(adim, len(parca) - config.DUZ_CHUNK_OVERLAP)
+        # max(adim, ...) YAZMA: cumle sinirina yaslama parcayi kisalttiginda
+        # [baslangic+len(parca), baslangic+adim) araligi hicbir chunk'a girmez.
+        # Olculdu: gercek metinde 77.647 karakter (%7,6) sessizce kaybolur.
+        baslangic += max(1, len(parca) - config.DUZ_CHUNK_OVERLAP)
 
     return chunklar
 
@@ -1268,7 +1271,23 @@ def madde_chunkla(maddeler: list[Madde]) -> list[Chunk]:
 
     for madde in maddeler:
         govde = madde.ham_metin.strip()
-        if len(govde) <= config.MADDE_CHUNK_ESIK:
+
+        # ham_metin zaten baslik satiriyla basliyor (ayristirici govdeyi baslik
+        # satirindan itibaren aliyor) ve baslik_satiri asagida her parcaya ayrica
+        # ekleniyor. Silinmezse baslik iki kez yazilir ve fikra bolmesinde salt
+        # basliktan ibaret hayalet chunk'lar olusur. Regex ile desen aramak yerine
+        # madde_no ile tam eslesme kullan: hem Turkce harfleri (Ç, Ğ, İ, Ö, Ş, Ü)
+        # hem em-dash'li basliklari (2.4.4.L – ...) tek seferde dogru ele alir.
+        if govde:
+            ilk_satir, _, kalan = govde.partition("\n")
+            if ilk_satir.lstrip().startswith(madde.madde_no):
+                govde = kalan.strip()
+
+        if not govde:
+            # Govdesi olmayan madde yine de tek bir chunk uretmeli, yoksa
+            # vektor indeksinden tamamen duser.
+            parcalar = [""]
+        elif len(govde) <= config.MADDE_CHUNK_ESIK:
             parcalar = [govde]
         else:
             parcalar = [p.strip() for p in _FIKRA_SINIRI.split(govde) if p.strip()]
@@ -1279,7 +1298,7 @@ def madde_chunkla(maddeler: list[Madde]) -> list[Chunk]:
             chunklar.append(
                 Chunk(
                     chunk_id=f"{madde.madde_no}#{sira}",
-                    metin=f"{baslik_satiri}\n{parca}",
+                    metin=f"{baslik_satiri}\n{parca}".rstrip(),
                     sira=sira,
                     madde_no=madde.madde_no,
                     baslik=madde.baslik,
