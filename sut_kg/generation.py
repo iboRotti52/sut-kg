@@ -33,32 +33,58 @@ class OllamaUretici:
         self.url = url.rstrip("/")
         self.model = model
 
-    def erisilebilir(self) -> bool:
-        """Sunucu ayakta mı VE yapılandırılan model yüklü mü?"""
+    def _durum_kontrol(self) -> tuple[bool, str | None]:
+        """Sunucu ve model durumunu kontrol et.
+        
+        Dönüş: (erisilebilir, sebep)
+        - (True, None): sunucu açık, model yüklü
+        - (False, "sunucu_kapali"): sunucu kapalı
+        - (False, "model_eksik"): sunucu açık ama model yüklü değil
+        - (False, "sunucu_kapali"): sunucu kapalı veya hata (savunmalı)
+        """
         try:
             yanit = httpx.get(f"{self.url}/api/tags", timeout=2.0)
             if yanit.status_code != 200:
-                return False
+                return False, "sunucu_kapali"
 
             # Modeller listesini ayrıştır ve yapılandırılan modeli ara
-            veri = yanit.json()
-            if "models" not in veri:
-                return False
+            try:
+                veri = yanit.json()
+            except ValueError:
+                # Geçersiz JSON — sunucu kapalı/anormal
+                return False, "sunucu_kapali"
 
-            yüklü_modeller = {m.get("name") for m in veri.get("models", [])}
+            # models anahtarı ve değeri savunmalı kontrol
+            models = veri.get("models")
+            if not isinstance(models, list):
+                # models yoksa, None ise, veya list değilse
+                return False, "sunucu_kapali"
+
+            # Modeller listesini ayrıştır
+            yüklü_modeller = set()
+            for m in models:
+                if isinstance(m, dict):
+                    name = m.get("name")
+                    if name:
+                        yüklü_modeller.add(name)
 
             # Tam eşleşme: "qwen3:8b" tam olarak yüklü mü?
             if self.model in yüklü_modeller:
-                return True
+                return True, None
 
             # Etiketsiz eşleşme: "qwen3" adı "qwen3:latest" olarak yüklü mü?
             if ":" not in self.model:
-                # Etiketsiz model adı varsa, ":latest" ile de eşleşmeyi deneyelim
-                return f"{self.model}:latest" in yüklü_modeller
+                if f"{self.model}:latest" in yüklü_modeller:
+                    return True, None
 
-            return False
-        except (httpx.HTTPError, ValueError):
-            return False
+            return False, "model_eksik"
+        except httpx.HTTPError:
+            return False, "sunucu_kapali"
+
+    def erisilebilir(self) -> bool:
+        """Sunucu ayakta mı VE yapılandırılan model yüklü mü?"""
+        erisilebilir, _ = self._durum_kontrol()
+        return erisilebilir
 
     def prompt_kur(self, soru: str, baglam: Baglam) -> str:
         return (
@@ -111,30 +137,18 @@ def uretici_sec(ad: str) -> Uretici:
 
     # ad == "ollama"
     ollama = OllamaUretici()
-    if ollama.erisilebilir():
+    erisilebilir, sebep = ollama._durum_kontrol()
+    if erisilebilir:
         return ollama
 
-    # Erişilemezse, sunucunun kapalı mı yoksa model mü yok, ayırt et
-    sunucu_ayakta = False
-    model_eksik = False
-    try:
-        yanit = httpx.get(f"{ollama.url}/api/tags", timeout=2.0)
-        if yanit.status_code == 200:
-            sunucu_ayakta = True
-            veri = yanit.json()
-            yüklü_modeller = {m.get("name") for m in veri.get("models", [])}
-            if ollama.model not in yüklü_modeller:
-                model_eksik = True
-    except httpx.HTTPError:
-        pass
-
-    if sunucu_ayakta and model_eksik:
+    # Erişilemezse, sebebe göre uyarı bas
+    if sebep == "model_eksik":
         print(
             f"UYARI: Ollama sunucusu çalışıyor ama '{ollama.model}' modeli yüklü değil.\n"
             f"       Model indir: 'ollama pull {ollama.model}'\n"
             f"       Extractive uretici kullanilacak."
         )
-    else:
+    else:  # sunucu_kapali
         print(
             f"UYARI: Ollama erisilemiyor ({ollama.url}).\n"
             f"       Sunucu başlat: 'ollama serve'\n"

@@ -38,7 +38,7 @@ def test_ollama_prompt_baglami_ve_soruyu_icerir():
 
 
 def test_ollama_erisilemezse_extractive_secilir(monkeypatch, capsys):
-    monkeypatch.setattr(OllamaUretici, "erisilebilir", lambda self: False)
+    monkeypatch.setattr(OllamaUretici, "_durum_kontrol", lambda self: (False, "sunucu_kapali"))
     assert uretici_sec("ollama").ad == "extractive"
     captured = capsys.readouterr()
     assert "UYARI" in captured.out
@@ -164,3 +164,62 @@ def test_uretici_sec_gecersiz_ad_valueerror_firlat():
 def test_uretici_sec_extractive_gecerli():
     """extractive adı geçerli"""
     assert uretici_sec("extractive").ad == "extractive"
+
+
+# --- Bulgu 4 Regresyon Testleri: _durum_kontrol() savunmalılık ---
+
+
+def test_uretici_sec_bozuk_json_cizmemek(monkeypatch, capsys):
+    """200 döner ama gövde geçersiz JSON -> extractive'e düşer, çökmez"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            raise ValueError("Invalid JSON")
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # uretici_sec çökmeden extractive'e düşmeli
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
+
+
+def test_uretici_sec_models_none_cizmemek(monkeypatch, capsys):
+    """models=None -> extractive'e düşer, çökmez"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {"models": None}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # uretici_sec çökmeden extractive'e düşmeli
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
+
+
+def test_uretici_sec_models_string_listesi_cizmemek(monkeypatch, capsys):
+    """models=["qwen3:8b"] (dict yerine string) -> extractive'e düşer, çökmez"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {"models": ["qwen3:8b"]}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # uretici_sec çökmeden extractive'e düşmeli (string'e .get() çağrılamaz)
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
+
+
+def test_uretici_sec_models_yok_cizmemek(monkeypatch, capsys):
+    """models anahtarı yok -> extractive'e düşer, çökmez"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {}
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # uretici_sec çökmeden extractive'e düşmeli
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
