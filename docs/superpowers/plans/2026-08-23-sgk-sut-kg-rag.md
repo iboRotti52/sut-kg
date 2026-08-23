@@ -110,7 +110,7 @@ NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
 NEO4J_PASSWORD=sutsutsut
 OLLAMA_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:7b
+OLLAMA_MODEL=qwen3:8b
 ```
 
 `docker-compose.yml`:
@@ -199,7 +199,7 @@ NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
 NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "sutsutsut")
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
 ```
 
 - [ ] **Step 7: `sut_kg/modeller.py` yaz**
@@ -2329,6 +2329,23 @@ git commit -m "feat: GraphRAG pipeline'i ve graf tabanli baglam genisletme"
 
 `uretici_sec("ollama")` Ollama'ya erişemezse uyarı basıp `ExtractiveUretici`'ye düşer — demo asla kırılmaz.
 
+**Bu garanti üç fix round'u aldı; savunma katmanları kaldırılmamalı:**
+
+1. `erisilebilir()` yalnızca sunucunun ayakta olduğuna bakmaz, `/api/tags` yanıtını
+   ayrıştırıp **yapılandırılan modelin yüklü olduğunu** da doğrular. Aksi halde sunucu
+   ayaktayken model eksikse `uretici_sec` extractive'e düşmez ve `uret()` 404 ile patlar.
+2. `/api/tags` ayrıştırma mantığı **tek bir yerde** (`_durum_kontrol`) toplanır ve
+   `(bool, sebep)` döner. `uretici_sec` ikinci bir ağ çağrısı yapmaz — bloğun
+   kopyalanması, kopyada `except ValueError`'ın düşmesine ve fonksiyonun çökmesine yol açtı.
+3. Ayrıştırma her seviyede tip kontrollüdür: `isinstance(veri, dict)`,
+   `isinstance(models, list)`, `isinstance(m, dict)`. Geçerli JSON'un dict olma zorunluluğu
+   yoktur — gövde `null` veya dizi olduğunda `veri.get(...)` çöker.
+   Geniş `except Exception` **kullanılmaz**; gerçek programlama hatalarını maskeler.
+4. `uret()` içinde `raise_for_status()` **ve** `yanit.json()["response"]` aynı korumanın
+   altındadır; ayrıştırma dışarıda kalırsa kullanıcı dostu mesaj hiç görünmez.
+5. `uretici_sec` geçerli adları (`extractive`, `ollama`) açıkça tanımlar ve dışındakiler
+   için `ValueError` fırlatır — yazım hatası sessizce farklı davranışa yol açmamalı.
+
 - [ ] **Step 1: Testi yaz**
 
 `tests/test_generation.py`:
@@ -2498,7 +2515,7 @@ brew install ollama
 
 Ayrı bir terminalde `ollama serve` çalıştır, sonra:
 ```bash
-ollama pull qwen2.5:7b
+ollama pull qwen3:8b
 ```
 
 - [ ] **Step 6: Commit**
