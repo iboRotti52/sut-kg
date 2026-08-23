@@ -69,7 +69,9 @@ Seçilen yaklaşım iki aşamalı:
      "İKİNCİ BÖLÜM" diye metindir), ancak `2.1`'in atası `2`, `1`'in ardılıdır. Bu kural
      olmadan ayrıştırıcı ikinci bölümde kopar ve bir daha toparlanamaz.
    - **Çocuk:** `ust_madde_no(aday) == referans` ve adayın son bileşeni makul bir ilk çocuk
-     (rakamsa ≤ 2, harfse alfabede ilk iki harften biri).
+     (rakamsa tek haneli ve ≤ 2, harfse alfabede ilk iki harften biri). Tek hane şartı
+     zorunludur: `int("000") == 0 ≤ 2` olduğundan sıfır dolgulu binlik grubu aksi halde
+     makul sayılır ve `2.000` atası `2` üzerinden kabul edilir.
    - **Ardıl:** aynı üst madde ve son bileşenler arası mesafe 1–3. Bu tolerans mülga
      maddelerin atlanmasına izin verirken `3.500`'ü (mesafe 498) eler.
    - **Zincir kontrolü:** kabul bir ata üzerinden geldiyse, o atadan adaya inen her adım

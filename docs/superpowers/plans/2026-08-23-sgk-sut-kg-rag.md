@@ -634,9 +634,14 @@ def _mesafe(baslangic: str, hedef: str) -> int | None:
 
 
 def _makul_ilk_cocuk(bilesen: str) -> bool:
-    """Bir alt maddenin ilk cocugu olarak makul mu? '500' degil, '1'/'2'/'A'/'B' evet."""
+    """Bir alt maddenin ilk cocugu olarak makul mu? '500' degil, '1'/'2'/'A'/'B' evet.
+
+    len == 1 sarti zorunlu: int("000") == 0 <= 2 oldugu icin sifir dolgulu binlik
+    grubu "000" aksi halde makul ilk cocuk sayilir ve "2.000" atasi "2" uzerinden
+    kabul edilir.
+    """
     if bilesen.isdigit():
-        return int(bilesen) <= 2
+        return len(bilesen) == 1 and int(bilesen) <= 2
     return bilesen in HARFLER and HARFLER.index(bilesen) <= 1
 
 
