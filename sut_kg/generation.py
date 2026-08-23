@@ -35,12 +35,11 @@ class OllamaUretici:
 
     def _durum_kontrol(self) -> tuple[bool, str | None]:
         """Sunucu ve model durumunu kontrol et.
-        
+
         Dönüş: (erisilebilir, sebep)
         - (True, None): sunucu açık, model yüklü
-        - (False, "sunucu_kapali"): sunucu kapalı
+        - (False, "sunucu_kapali"): sunucu kapalı veya anormal
         - (False, "model_eksik"): sunucu açık ama model yüklü değil
-        - (False, "sunucu_kapali"): sunucu kapalı veya hata (savunmalı)
         """
         try:
             yanit = httpx.get(f"{self.url}/api/tags", timeout=2.0)
@@ -52,6 +51,10 @@ class OllamaUretici:
                 veri = yanit.json()
             except ValueError:
                 # Geçersiz JSON — sunucu kapalı/anormal
+                return False, "sunucu_kapali"
+
+            # Yanıt sözlük olmalı; değilse sunucu anormal
+            if not isinstance(veri, dict):
                 return False, "sunucu_kapali"
 
             # models anahtarı ve değeri savunmalı kontrol
@@ -122,7 +125,7 @@ class OllamaUretici:
 
 def uretici_sec(ad: str) -> Uretici:
     """Istenen ureticiyi sec. Ollama erisilemezse uyararak extractive'e duser.
-    
+
     Geçersiz ad ValueError fırlat.
     """
     GECERLI_ADLAR = {"extractive", "ollama"}

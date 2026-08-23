@@ -223,3 +223,26 @@ def test_uretici_sec_models_yok_cizmemek(monkeypatch, capsys):
     assert uretici_sec("ollama").ad == "extractive"
     captured = capsys.readouterr()
     assert "UYARI" in captured.out
+
+
+# --- Bulgu 5 Regresyon Testi: json() dict dönmeme garantisi yok ---
+
+
+@pytest.mark.parametrize("json_body", [
+    None,                    # JSON null
+    ["qwen3:8b"],           # JSON dizisi
+    "string-body",          # JSON string
+    42,                     # JSON sayı
+])
+def test_uretici_sec_top_level_dict_olmayan_json_cizmemek(monkeypatch, capsys, json_body):
+    """json() dict olmayan bir şey dönerse -> extractive'e düşer, çökmez"""
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return json_body
+
+    monkeypatch.setattr("sut_kg.generation.httpx.get", lambda *args, **kwargs: MockResponse())
+    # uretici_sec çökmeden extractive'e düşmeli
+    assert uretici_sec("ollama").ad == "extractive"
+    captured = capsys.readouterr()
+    assert "UYARI" in captured.out
