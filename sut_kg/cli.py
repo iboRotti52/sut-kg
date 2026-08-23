@@ -57,5 +57,29 @@ def parse() -> None:
     typer.echo(f"Rapor:   {config.RED_RAPORU}")
 
 
+@app.command("build-flat")
+def build_flat() -> None:
+    """Duz metni chunk'layip Chroma'ya yazar (Pipeline A)."""
+    from sut_kg.chunking import duz_chunkla
+    from sut_kg.embedding import Gomucu
+    from sut_kg.stores.chroma_store import ChromaDeposu
+
+    if not config.METIN.exists():
+        typer.echo("Once 'sut parse' calistirin.", err=True)
+        raise typer.Exit(1)
+
+    metin = config.METIN.read_text(encoding="utf-8")
+    chunklar = duz_chunkla(metin)
+    typer.echo(f"Duz chunk sayisi: {len(chunklar)}")
+
+    gomucu = Gomucu()
+    vektorler = gomucu.dokumanlari_gom([c.metin for c in chunklar])
+
+    depo = ChromaDeposu()
+    depo.sifirla()
+    depo.yaz(chunklar, vektorler)
+    typer.echo(f"Chroma'ya yazildi: {depo.sayi()} chunk -> {config.CHROMA_DIZIN}")
+
+
 if __name__ == "__main__":
     app()
