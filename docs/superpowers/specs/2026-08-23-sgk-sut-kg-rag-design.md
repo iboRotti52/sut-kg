@@ -46,36 +46,69 @@ oluşuyor.
 
 - En-dash ayraç: `2.4.4.L – Epidural Girişimler (Ek:RG-25/3/2017-30018)(84)`
 - Ayraçsız başlık: `3.3.11 Ayakta ağız ve diş tedavilerinde tıbbi malzeme temin/ödeme usulü`
-- Türkçe harf + fazladan seviye: `2.4.4.İ.1-4 - Kayıtların tutulması`
+- Türkçe harf bileşeni: `2.4.4.İ-1-3`, tire+harf bileşeni: `2.4.3-A - Sağlık Bakanlığı GBP`
+- Belgenin kendi yazım hatası: `2.4.4.İ.1-4 - Kayıtların tutulması` (dizi `2.4.4.İ-1-1/-2/-3`
+  diye gider; ayraç `.` olarak yanlış dizilmiş)
 - `3.3.4 – Greftler`, `3.3.33.D – Beyin sapı implantı`, `2.4.4.Ö – İntraoperatif Nöronavigasyon`
 
 ### 2.2 Çözüm: aday tespiti + sıra doğrulaması
 
 Seçilen yaklaşım iki aşamalı:
 
-1. **Aday tespiti.** Gevşek regex satır başındaki tüm numara benzeri dizileri toplar.
-   Ayraç olarak `-`, `–`, `—` ve ayraçsız durum kabul edilir. Numara dilbilgisi:
-   `\d{1,2}(\.\d{1,3})*(\.[A-ZÇĞİÖŞÜ])?(\.\d{1,3})?(-\d{1,2})?`
+1. **Aday tespiti.** Satır başına çapalı regex tüm numara benzeri dizileri toplar.
+   Ayraç olarak `-`, `–`, `—` ve ayraçsız durum kabul edilir. Numara dilbilgisi bileşen
+   tabanlıdır: `\d{1,2}(?:[.\-](?:\d{1,3}|[A-ZÇĞİÖŞÜ]))*+` — böylece hem `4.2.6.A-1` hem
+   `2.4.3-A` hem `2.4.4.İ-1-3` yakalanır. Possessive quantifier (`*+`) şarttır: geri izleme
+   açık kalırsa `1.8.1, 1.8.2 ve ...` satırında numara `1.8`'e kısalıp yanlış eşleşir.
+   Girinti toleransı `\s{0,4}` olmalıdır — gerçek metinde `   3.3.27 - Kanama durdurmada
+   kullanılan tıbbi malzemeler` üç boşluk girintilidir.
 2. **Sıra doğrulaması.** Her aday, belge içindeki mevcut konuma göre kabul veya reddedilir.
-   Bir aday ancak şu durumlarda kabul edilir:
-   - mevcut maddenin çocuğu (`4.2.6.A` → `4.2.6.A-1`),
-   - mevcut maddenin ardılı (`4.2.6.A-1` → `4.2.6.A-2`),
-   - mevcut maddenin herhangi bir atasının ardılı (`4.2.6.A-1` → `4.2.6.B`, `4.2.7`, `4.3`, `5`).
+   - **Referans kümesi:** mevcut madde ve tüm ataları.
+   - **Aday kümesi:** adayın kendisi ve tüm ataları. Bu şart bölüm geçişleri için zorunludur:
+     `1.11` → `2.1` geçişinde `2` hiçbir zaman başlık olarak yazılmaz (bölüm başlıkları
+     "İKİNCİ BÖLÜM" diye metindir), ancak `2.1`'in atası `2`, `1`'in ardılıdır. Bu kural
+     olmadan ayrıştırıcı ikinci bölümde kopar ve bir daha toparlanamaz.
+   - **Çocuk:** `ust_madde_no(aday) == referans` ve adayın son bileşeni makul bir ilk çocuk
+     (rakamsa ≤ 2, harfse alfabede ilk iki harften biri).
+   - **Ardıl:** aynı üst madde ve son bileşenler arası mesafe 1–3. Bu tolerans mülga
+     maddelerin atlanmasına izin verirken `3.500`'ü (mesafe 498) eler.
+   - **Zincir kontrolü:** kabul bir ata üzerinden geldiyse, o atadan adaya inen her adım
+     makul bir ilk çocuk olmalıdır. Bu, aday kümesi kuralının `3.500`'ü geri sokmasını
+     engeller (`3` geçerli bir ardıldır ama `3` → `3.500` adımı makul değildir).
+3. **Ayraç düzeltmesi.** Sıra doğrulaması başarısızsa numaradaki `.`/`-` ayraçlarının tüm
+   kombinasyonları denenir; geçerli olanlar arasından **en az ayraç değişikliği** gerektiren
+   seçilir ve bu asgari seviyede tek aday varsa kabul edilir. Bu, resmî belgedeki
+   `2.4.4.İ.1-4` yazım hatasını yakalar: dizi `2.4.4.İ-1-1/-2/-3` diye gider, `.` ile
+   kırılmıştır. İki varyant geçerlidir (`2.4.4.İ-1.4` ve `2.4.4.İ-1-4`); en-az-değişiklik
+   kuralı doğru olanı seçer.
+4. **Tekrar kuralı.** Aynı `madde_no` iki kez kabul edilirse: iki başlık 3 satırdan yakınsa
+   öncekinin gövdesiz eski bir başlık olduğu kabul edilir ve sonraki onun yerini alır
+   (gerçek vaka: `5.3.1` — ilki `(Değişik:RG-...)` etiketli gövdesiz başlık). Daha uzaksa
+   sonraki reddedilir (gerçek vaka: `6.3.3` içinde geçici hüküm olarak tekrarlanan `4.4.1`).
 
-   Diğer her şey reddedilir. Bu tek kural yukarıdaki dört yanlış pozitif sınıfını da eler:
-   `3.500` sıraya oturmaz, `1.8.3` geriye gider, `1-` en az iki seviye şartını sağlamaz,
-   `2.2.2.A(5)` ardıl değildir.
+Ek eleme kuralları (sıra doğrulamasından önce, ucuz):
 
-Ek eleme kuralları:
+- Seviye en az 2 olmalı — tek başına `1-`, `2-` liste maddelerini eler.
+- Başlık `(5)` gibi bir fıkra numarasıyla başlıyorsa reddedilir (`2.2.2.A(5) fıkrası` vakası).
+- Başlık küçük harfle başlıyorsa reddedilir (`1.8.3 maddelerinde tanımlanan` vakası).
+- Başlık harf/rakam/`(` dışında bir şeyle başlıyorsa reddedilir (`1.8.1, 1.8.2 ve ...` vakası).
 
-- Seviye en az 2 olmalı (`\d.\d` içermeli) — tek başına `1-`, `2-` liste maddelerini eler.
-- Başlık metni küçük harfle başlıyorsa veya `madde(sinde|lerinde|si)` ile devam ediyorsa reddedilir.
+**Girinti bir ayırt edici değildir.** Kabul edilen 499 başlığın 498'i sütun 0'dadır, ancak
+yanlış pozitiflerin de tamamı sütun 0'dadır — pypdf düzen boşluklarını kırpar. Eleme işini
+sıra doğrulaması yapar.
+
+### 2.3 Doğrulanmış sonuçlar
+
+Bu algoritma tam metin üzerinde çalıştırıldı: **499 madde kabul, `madde_no` çakışması yok,
+1 otomatik yazım hatası düzeltmesi** (`2.4.4.İ.1-4` → `2.4.4.İ-1-4`), **3 sıra-dışı red** —
+`3.500 (üçbinbeşyüz) TL`, `2.000 IU HBIg`, ve `6.3.3` içindeki geçici hüküm tekrarı `4.4.1`.
+Üçü de doğru redlerdir. Seviye dağılımı: 2→37, 3→186, 4→157, 5→104, 6→12, 7→3.
 
 **Reddedilen adaylar sessizce atılmaz**; `data/reports/reddedilen_adaylar.tsv` dosyasına
 satır numarası, aday numara, red gerekçesi ve satır metni ile yazılır. Parser'ın nerede
 karar verdiği bu dosyadan denetlenebilir.
 
-### 2.3 Değerlendirilip elenen alternatifler
+### 2.4 Değerlendirilip elenen alternatifler
 
 - **PDF layout sinyalleri (punto/kalınlık, PyMuPDF):** SUT'ta başlıklar gövdeyle aynı puntoda
   ve `(Değişik:RG-...)` etiketleri satır içinde geçiyor; sinyal zayıf, ekstra bağımlılığın
@@ -104,11 +137,13 @@ karar verdiği bu dosyadan denetlenebilir.
 ### 3.2 Pipeline A — Chroma
 
 Yapı bilgisi hiç kullanılmaz. `extract.py` çıktısı olan düz metin, ~800 karakterlik,
-~100 karakter overlap'li, cümle sınırına yaslanan parçalara bölünür. Metadata olarak sadece
-kaynak dosya ve karakter aralığı taşınır — madde numarası, başlık, hiyerarşi **yoktur**.
+~100 karakter overlap'li, cümle sınırına yaslanan parçalara bölünür. Metadata olarak yalnızca
+parçanın sıra numarası taşınır — madde numarası, başlık, hiyerarşi **yoktur**.
 Bu kasıtlıdır: karşılaştırmanın kontrol grubu naive RAG'in dürüst hâli olmalıdır.
 
-Chroma gömülü modda çalışır, `data/chroma/` altına kalıcı yazar. Beklenen chunk sayısı ~1300.
+Chroma gömülü modda çalışır, `data/chroma/` altına kalıcı yazar. Ölçülen chunk sayısı ~1480.
+Koleksiyon adı `sut_duz`; kosinüs uzayı `configuration={"hnsw": {"space": "cosine"}}` ile kurulur
+ve `query()` **mesafe** döndüğü için benzerlik `1 - mesafe` olarak hesaplanır.
 
 ### 3.3 Pipeline B — Neo4j
 
@@ -129,7 +164,13 @@ Kısıtlar ve indeksler:
 
 Chunk'lar **madde sınırları içinde** üretilir. Madde metni 1200 karakterden uzunsa fıkra
 sınırlarından — `(1)`, `(2)`, ... — bölünür; her parçanın başına madde başlığı eklenir ki
-parça tek başına da bağlamını taşısın. Beklenen chunk sayısı ~1800.
+parça tek başına da bağlamını taşısın. Fıkra bölmesi de yetmezse 2400 karakterlik sert bir
+tavan uygulanır: `4.2.14.C` ("Özel düzenleme yapılan ilaçlar") tek başına 161.000 karakterdir
+ve numaralı alt maddesi yoktur, yalnızca fıkra ve bent taşır. Ölçülen chunk sayısı ~1920.
+
+`Madde.ham_metin` zaten yalnızca maddenin **kendi** metnidir — ayrıştırıcı gövdeyi bir sonraki
+başlığa kadar (seviye farkı gözetmeden) aldığı için alt maddelerin metni içeride tekrar etmez.
+§4'teki "ata maddenin kendi doğrudan metni" şartı bu sayede ek iş gerektirmez.
 
 Pipeline B'nin dışarıda ayrı bir vektör store'a ihtiyacı yoktur; arama da bağlam genişletme
 de graf içinde gerçekleşir.
@@ -207,14 +248,17 @@ graph rag2/
     chroma/
   sut_kg/
     config.py               # .env, model adları, eşikler
-    extract.py              # PDF → metin, sayfa üstbilgi/altbilgi temizliği
+    modeller.py             # Madde/Chunk/Baglam, Pipeline & Uretici protokolleri
+    extract.py              # PDF → metin + satır→sayfa haritası
+    numara.py               # madde numarası dilbilgisi ve sıra doğrulaması
     parse.py                # metin → Madde[] (aday tespiti + sıra doğrulaması)
-    chunking.py             # duz_chunk() | madde_chunk()
+    chunking.py             # duz_chunkla() | madde_chunkla()
     embedding.py            # e5 sarmalayıcı, query:/passage: önekleri
     stores/chroma_store.py
     stores/neo4j_store.py
-    pipelines/flat_rag.py
+    pipelines/duz_rag.py
     pipelines/graph_rag.py
+    pipelines/fabrika.py    # CLI ve Streamlit'in paylaştığı pipeline kurulumu
     generation.py
     cli.py
   app.py                    # Streamlit
@@ -256,7 +300,8 @@ pytest. Ağırlık en kırılgan parça olan ayrıştırıcıda:
   Reddedilmeli: `3.500 (üçbinbeşyüz) TL`, `1.8.3 maddelerinde tanımlanan`,
   `1- Gleason skorunun`, `2.2.2.A(5) fıkrası`.
   Kabul edilmeli: `2.4.4.L – Epidural Girişimler`, `3.3.11 Ayakta ağız ve diş tedavilerinde`,
-  `2.4.4.İ.1-4 - Kayıtların tutulması`, `3.3.4 – Greftler`.
+  `3.3.4 – Greftler`, `2.4.3-A - Sağlık Bakanlığı GBP`, `   3.3.27 - Kanama durdurmada` (girintili).
+  Düzeltilerek kabul edilmeli: `2.4.4.İ.1-4` → `2.4.4.İ-1-4`.
 - **`ust_madde_no` türetme** tablo testi.
 - **4.2.6 golden fixture:** bu bölümün ayrıştırılması tam olarak şu 11 numarayı vermeli —
   `4.2.6`, `4.2.6.A`, `4.2.6.A-1` … `4.2.6.A-5`, `4.2.6.B`, `4.2.6.B-1` … `4.2.6.B-3`.
