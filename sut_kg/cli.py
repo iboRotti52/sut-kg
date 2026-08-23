@@ -81,5 +81,42 @@ def build_flat() -> None:
     typer.echo(f"Chroma'ya yazildi: {depo.sayi()} chunk -> {config.CHROMA_DIZIN}")
 
 
+@app.command("build-graph")
+def build_graph() -> None:
+    """Maddeleri ve chunk'lari Neo4j'e yukler (Pipeline B)."""
+    from sut_kg.chunking import madde_chunkla
+    from sut_kg.embedding import Gomucu
+    from sut_kg.parse import maddeleri_yukle
+    from sut_kg.stores.neo4j_store import Neo4jDeposu
+
+    if not config.MADDELER.exists():
+        typer.echo("Once 'sut parse' calistirin.", err=True)
+        raise typer.Exit(1)
+
+    try:
+        depo = Neo4jDeposu()
+    except Exception as hata:
+        typer.echo(f"Neo4j'e baglanilamadi: {hata}", err=True)
+        typer.echo("Docker Desktop'i acip 'docker compose up -d' calistirin.", err=True)
+        raise typer.Exit(1)
+
+    maddeler = maddeleri_yukle(config.MADDELER)
+    chunklar = madde_chunkla(maddeler)
+    typer.echo(f"Madde: {len(maddeler)}  Madde chunk'i: {len(chunklar)}")
+
+    gomucu = Gomucu()
+    vektorler = gomucu.dokumanlari_gom([c.metin for c in chunklar])
+
+    depo.sifirla()
+    depo.semayi_kur()
+    depo.maddeleri_yaz(maddeler)
+    depo.iliskileri_kur()
+    depo.chunklari_yaz(chunklar, vektorler)
+    depo.vektor_indeksini_kur()
+
+    typer.echo(f"Neo4j'e yazildi: {depo.sayilar()}")
+    depo.kapat()
+
+
 if __name__ == "__main__":
     app()
