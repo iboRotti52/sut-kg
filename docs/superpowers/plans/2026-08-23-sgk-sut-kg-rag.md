@@ -2012,7 +2012,11 @@ def build_graph() -> None:
 - [ ] **Step 7: Komutu çalıştır**
 
 Run: `uv run sut build-graph`
-Expected: `Madde: 499  Madde chunk'i: ~1920`, ardından `{'madde': 499, 'alt_madde_iliskisi': ~498, 'chunk': ~1920}`
+Expected: `Madde: 499  Madde chunk'i: 1735`, ardından `{'madde': 499, 'alt_madde_iliskisi': 459, 'chunk': 1735}`
+
+`alt_madde_iliskisi` 499'dan az: 40 maddenin `ust_madde_no`'su grafta node değil, çünkü
+bölüm kökleri (`1`, `2`, ... `6`) belgede başlık olarak yazılmaz — "BİRİNCİ BÖLÜM" düz
+metindir. Beklenen durum, hata değil.
 
 Neo4j Browser'da doğrula:
 ```cypher
