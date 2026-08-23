@@ -2198,7 +2198,7 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'sut_kg.pipelines.graph
 """Pipeline B -- vektor aramasi + graf uzerinden baglam genisletme."""
 
 from sut_kg import config, numara
-from sut_kg.modeller import Baglam, GetirilenChunk
+from sut_kg.modeller import Baglam, Chunk, GetirilenChunk
 
 
 class GraphRAG:
@@ -2221,25 +2221,38 @@ class GraphRAG:
         bulunanlar = self._depo.benzer_chunklar(vektor, k=k)
 
         getirilenler = [GetirilenChunk(chunk=c, skor=s) for c, s in bulunanlar]
-        cekirdek_metinler = {c.madde_no: c.metin for c, _ in bulunanlar}
+
+        # Cekirdegi madde_no ile anahtarlanan tek bir dict'e YAZMA: ayni maddeden
+        # birden fazla chunk top-k'ya girdiginde sonrakiler oncekini ezer ve
+        # baglam.metin'e hic girmez. Olculdu: 4.2.6.A-1'den gelen 4 chunk'in 3'u,
+        # 4.2.14.C'den gelen 4 chunk'in 3'u sessizce dusuyordu.
+        chunk_havuzu: dict[str, dict[str, Chunk]] = {}
+        for chunk, _ in bulunanlar:
+            chunk_havuzu.setdefault(chunk.madde_no, {})[chunk.chunk_id] = chunk
+
+        cekirdek_metinler: dict[str, str] = {}
+        for madde_no, chunklar in chunk_havuzu.items():
+            sirali = sorted(chunklar.values(), key=lambda c: c.sira)
+            cekirdek_metinler[madde_no] = "\n\n".join(c.metin for c in sirali)
 
         ata_zincirleri: dict[str, list[str]] = {}
         kardes_basliklari: dict[str, list[str]] = {}
         ata_metinleri: dict[str, str] = {}
 
-        for chunk, _ in bulunanlar:
-            atalar = self._depo.atalari_getir(chunk.madde_no, seviye=self._ata_seviye)
-            ata_zincirleri[chunk.madde_no] = [a.madde_no for a in atalar]
+        for madde_no in chunk_havuzu:
+            atalar = self._depo.atalari_getir(madde_no, seviye=self._ata_seviye)
+            ata_zincirleri[madde_no] = [a.madde_no for a in atalar]
             for ata in atalar:
                 if ata.madde_no not in cekirdek_metinler:
                     ata_metinleri[ata.madde_no] = ata.ham_metin
 
-            kardesler = self._depo.kardes_basliklari(chunk.madde_no)
-            kardes_basliklari[chunk.madde_no] = [f"{no} - {b}" for no, b in kardesler]
+            # Tam metni zaten cekirdekte olan kardesleri baslik olarak tekrar etme.
+            kardesler = self._depo.kardes_basliklari(madde_no)
+            kardes_basliklari[madde_no] = [
+                f"{no} - {b}" for no, b in kardesler if no not in cekirdek_metinler
+            ]
 
-        metin = self._baglami_kur(
-            cekirdek_metinler, ata_metinleri, kardes_basliklari, ata_zincirleri
-        )
+        metin = self._baglami_kur(cekirdek_metinler, ata_metinleri, kardes_basliklari)
         return Baglam(
             getirilenler=getirilenler,
             metin=metin,
@@ -2252,7 +2265,6 @@ class GraphRAG:
         cekirdek: dict[str, str],
         atalar: dict[str, str],
         kardesler: dict[str, list[str]],
-        zincirler: dict[str, list[str]],
     ) -> str:
         kardes_bloklari = [
             "Yakın maddeler: " + "; ".join(basliklar)
