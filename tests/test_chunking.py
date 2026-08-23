@@ -114,3 +114,21 @@ def test_govdesi_olmayan_madde_bir_chunk_uretir():
     assert len(chunklar) == 1
     assert chunklar[0].chunk_id == "4.2.6#0"
     assert "4.2.6 - Baslik" in chunklar[0].metin
+
+
+def test_turkce_harfli_madde_baslik_tekrarı_yok():
+    # Regresyon: Türkçe harfleri (Ç, Ğ, İ, Ö, Ş, Ü) içeren madde numaralarında başlık tekrarı olmasın
+    # Gerçek veri: 1.5.1.Ç, 2.4.4.Ç, 2.4.4.Ğ vb.
+    ham_turkce = "2.4.4.Ç - Ekstrakorporeal fotoferez tedavisi\n(1) İçerik başı\n(2) İçerik sonu"
+    chunklar = madde_chunkla([_madde("2.4.4.Ç", ham_turkce, baslik="Ekstrakorporeal fotoferez tedavisi")])
+    
+    for chunk in chunklar:
+        # Başlık satırı ve gövde ayrı kısımlarda olmalı
+        satirlar = chunk.metin.split("\n")
+        assert len(satirlar) >= 2, f"Chunk gövdesi olmayan: {chunk.metin[:50]}"
+        
+        baslik_satiri = satirlar[0]
+        govde = "\n".join(satirlar[1:])
+        
+        # Başlık satırı gövdede tekrar etmemeli
+        assert baslik_satiri not in govde, f"Başlık {baslik_satiri} gövdede tekrar: {govde[:80]}"

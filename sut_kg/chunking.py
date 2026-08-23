@@ -7,7 +7,6 @@ from sut_kg.modeller import Chunk, Madde
 
 _CUMLE_SONU = re.compile(r"[.!?]\s")
 _FIKRA_SINIRI = re.compile(r"(?m)^\s*(?=\(\d{1,2}\)\s)")
-_BASLIK_SINIRINDAN = re.compile(r"^[\d.A-Za-z]+\s*-")
 
 
 def duz_chunkla(metin: str) -> list[Chunk]:
@@ -57,10 +56,11 @@ def madde_chunkla(maddeler: list[Madde]) -> list[Chunk]:
         govde = madde.ham_metin.strip()
 
         # Eğer govde madde numarasıyla başlıyorsa (başlık satırıysa) ilk satırı sil
+        # Türkçe harfleri de kapsayacak şekilde tam eşleşme yap
         if govde:
-            ilk_satir = govde.split("\n")[0]
-            if _BASLIK_SINIRINDAN.match(ilk_satir):
-                govde = "\n".join(govde.split("\n")[1:]).strip()
+            ilk_satir, _, kalan = govde.partition("\n")
+            if ilk_satir.lstrip().startswith(madde.madde_no):
+                govde = kalan.strip()
 
         baslik_satiri = f"{madde.madde_no} - {madde.baslik}"
 
