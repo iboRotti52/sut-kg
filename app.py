@@ -1,0 +1,90 @@
+"""SGK SUT -- Duz RAG ve GraphRAG yan yana."""
+
+import streamlit as st
+
+from sut_kg.embedding import Gomucu
+from sut_kg.generation import uretici_sec
+from sut_kg.pipelines.fabrika import pipeline_kur
+
+st.set_page_config(page_title="SUT: Düz RAG vs GraphRAG", layout="wide")
+
+
+@st.cache_resource
+def gomucu_yukle():
+    return Gomucu()
+
+
+@st.cache_resource
+def pipeline_yukle(mod: str):
+    # NOT: "graph" modu icin bu, Neo4jDeposu uzerinden acilan bir Neo4j driver'i
+    # dondurur. st.cache_resource sayesinde bu cagri Streamlit sureci basina bir
+    # kez calisir ve driver, surec canli oldugu surece acik kalir. Bu bir sizinti
+    # degil, bilincli bir tercih: CLI kisa omurlu oldugu icin her calistirmada
+    # yeniden baglanir, ama Streamlit uzun omurlu bir surec oldugundan her
+    # sorguda yeniden baglanmak pahali olurdu. Driver, surec sonlaninca (veya
+    # Streamlit onbellegi temizlenince) isletim sistemi tarafindan kapatilir.
+    return pipeline_kur(mod, gomucu_yukle())
+
+
+st.title("SGK SUT — Düz RAG vs GraphRAG")
+st.caption(
+    "Aynı soru, iki bağımsız pipeline. Sol taraf metni yapıdan bağımsız kesip Chroma'da "
+    "arar. Sağ taraf madde hiyerarşisini Neo4j'de tutar ve bulduğu parçanın bağlamını "
+    "graf üzerinden genişletir."
+)
+
+with st.sidebar:
+    st.header("Ayarlar")
+    generator_adi = st.radio("Üretici", ["extractive", "ollama"], index=0)
+    k = st.slider("Getirilecek parça (k)", 1, 10, 5)
+
+soru = st.text_input(
+    "Soru",
+    value="Büyüme hormonu tedavisi için rapor kim tarafından düzenlenmeli?",
+)
+
+if st.button("Sor", type="primary") and soru.strip():
+    uretici = uretici_sec(generator_adi)
+    sol, sag = st.columns(2)
+
+    with sol:
+        st.subheader("Düz RAG (Chroma)")
+        try:
+            baglam = pipeline_yukle("duz").ara(soru, k=k)
+        except Exception as hata:
+            st.error(f"Çalıştırılamadı: {hata}\n\n`sut build-flat` çalıştırdınız mı?")
+        else:
+            st.markdown("**Cevap**")
+            st.write(uretici.uret(soru, baglam))
+            st.markdown("**Getirilen parçalar**")
+            for getirilen in baglam.getirilenler:
+                with st.expander(f"{getirilen.chunk.chunk_id} — skor {getirilen.skor:.3f}"):
+                    st.text(getirilen.chunk.metin)
+            st.info("Bu pipeline madde numarasını bilmez; kaynak gösteremez.")
+
+    with sag:
+        st.subheader("GraphRAG (Neo4j)")
+        try:
+            baglam = pipeline_yukle("graph").ara(soru, k=k)
+        except Exception as hata:
+            st.error(
+                f"Çalıştırılamadı: {hata}\n\n"
+                "Docker Desktop açık mı? `docker compose up -d` ve `sut build-graph`."
+            )
+        else:
+            st.markdown("**Cevap**")
+            st.write(uretici.uret(soru, baglam))
+            st.markdown("**Getirilen parçalar ve graf bağlamı**")
+            for getirilen in baglam.getirilenler:
+                madde_no = getirilen.chunk.madde_no
+                zincir = baglam.ata_zincirleri.get(madde_no, [])
+                rozet = " ← ".join([madde_no, *zincir]) if zincir else madde_no
+                with st.expander(f"{rozet} — skor {getirilen.skor:.3f}"):
+                    st.text(getirilen.chunk.metin)
+                    if zincir:
+                        st.caption(f"Graftan eklenen üst maddeler: {', '.join(zincir)}")
+                    kardesler = baglam.kardes_basliklari.get(madde_no, [])
+                    if kardesler:
+                        st.caption("Yakın maddeler: " + "; ".join(kardesler))
+            with st.expander("LLM'e verilen tam bağlam"):
+                st.text(baglam.metin)
