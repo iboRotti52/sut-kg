@@ -1,3 +1,5 @@
+import pytest
+
 from sut_kg import config
 from sut_kg.chunking import duz_chunkla, madde_chunkla
 from sut_kg.modeller import Madde
@@ -132,3 +134,58 @@ def test_turkce_harfli_madde_baslik_tekrarı_yok():
         
         # Başlık satırı gövdede tekrar etmemeli
         assert baslik_satiri not in govde, f"Başlık {baslik_satiri} gövdede tekrar: {govde[:80]}"
+
+
+# --- Bulgu I1 Regresyon Testleri: kuyruktaki dejenere chunk'lar ---
+
+
+def test_duz_son_chunk_haric_hicbiri_overlaptan_kisa_degil():
+    """Regresyon (I1): ilerleme tabani max(1, ...) oldugu icin metnin sonunda
+    len(parca) overlap'in altina dusuyor, adim 1 karaktere iniyor ve her karakter
+    icin bir chunk uretiliyordu ('rer.', 'er.', 'r.', '.'). Son chunk disinda
+    hicbir chunk DUZ_CHUNK_OVERLAP'tan kisa olamaz."""
+    metin = ("Bu bir cümledir ve yeterince uzundur. " * 200) + "kuyruk artığı"
+
+    chunklar = duz_chunkla(metin)
+
+    assert len(chunklar) > 1
+    for chunk in chunklar[:-1]:
+        assert len(chunk.metin) >= config.DUZ_CHUNK_OVERLAP, (
+            f"{chunk.chunk_id} yalnizca {len(chunk.metin)} karakter: "
+            f"{chunk.metin!r} -- dejenere kuyruk chunk'i"
+        )
+
+
+def test_duz_kuyrukta_tekrar_eden_chunk_uretmez():
+    """Regresyon (I1): dongu metnin sonuna varinca kesilmeli; aksi halde ayni
+    kuyruk metni kayarak onlarca kez tekrar chunk'lanir."""
+    # 1500 karakter, cumle siniri yok -> saf kaydirma davranisi.
+    # Her 6 karakterde benzersiz bir isaretci var, boylece tekrar tespit edilebilir.
+    metin = "".join(f"[{i:04d}]" for i in range(250))
+
+    chunklar = duz_chunkla(metin)
+
+    # 800 boyut / 700 adim: iki chunk yeterli.
+    assert len(chunklar) == 2
+    assert len({c.metin for c in chunklar}) == len(chunklar)
+
+
+def test_duz_kisa_metin_tek_chunk():
+    """Metin tek chunk'a sigiyorsa tam olarak bir chunk uretilir."""
+    chunklar = duz_chunkla("Kısa bir metin.")
+    assert len(chunklar) == 1
+    assert chunklar[0].metin == "Kısa bir metin."
+
+
+@pytest.mark.yavas
+@pytest.mark.skipif(not config.METIN.exists(), reason="data/interim/sut.txt yok ('sut parse' gerekir)")
+def test_duz_gercek_korpus_dejenere_chunk_uretmez():
+    """Regresyon (I1): gercek SUT metninde 1871 chunk'in 100'u (%5.3) tek-birkac
+    karakterlik copten olusuyordu. Duzeltmeden sonra toplam ~1771 ve 0 dejenere."""
+    metin = config.METIN.read_text(encoding="utf-8")
+
+    chunklar = duz_chunkla(metin)
+
+    dejenere = [c for c in chunklar[:-1] if len(c.metin) < config.DUZ_CHUNK_OVERLAP]
+    assert dejenere == [], f"{len(dejenere)} dejenere chunk: {[c.metin for c in dejenere[:5]]}"
+    assert 1700 <= len(chunklar) <= 1800, f"beklenmeyen chunk sayisi: {len(chunklar)}"

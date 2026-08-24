@@ -16,7 +16,6 @@ def duz_chunkla(metin: str) -> list[Chunk]:
     Pipeline A'nin madde bilgisine erisimi olmamalidir.
     """
     boyut = config.DUZ_CHUNK_BOYUT
-    adim = boyut - config.DUZ_CHUNK_OVERLAP
 
     chunklar: list[Chunk] = []
     baslangic = 0
@@ -34,6 +33,13 @@ def duz_chunkla(metin: str) -> list[Chunk]:
         if parca.strip():
             chunklar.append(Chunk(chunk_id=f"duz-{sira}", metin=parca.strip(), sira=sira))
             sira += 1
+
+        # Metnin sonuna ulasildi: bir sonraki adim yalnizca kuyruktaki artigi
+        # tekrar tekrar chunk'lardi. Ilerleme tabani (max(1, ...)) kuyrukta
+        # len(parca) < DUZ_CHUNK_OVERLAP oldugunda 1 karaktere iner ve her
+        # karakter icin bir dejenere chunk uretirdi; burada donguyu kesiyoruz.
+        if bitis >= len(metin):
+            break
 
         baslangic += max(1, len(parca) - config.DUZ_CHUNK_OVERLAP)
 
