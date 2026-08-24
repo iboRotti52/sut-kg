@@ -55,12 +55,23 @@ if st.button("Sor", type="primary") and soru.strip():
             st.error(f"Çalıştırılamadı: {hata}\n\n`sut build-flat` çalıştırdınız mı?")
         else:
             st.markdown("**Cevap**")
-            st.write(uretici.uret(soru, baglam))
+            # Uretim ayri bir hata kaynagi: Ollama olurse yalnizca bu kolonun
+            # cevabi kaybolsun, getirilen parcalar ve karsi kolon ayakta kalsin.
+            try:
+                st.write(uretici.uret(soru, baglam))
+            except Exception as hata:
+                st.error(f"Üretim başarısız ({uretici.ad}): {hata}")
             st.markdown("**Getirilen parçalar**")
             for getirilen in baglam.getirilenler:
                 with st.expander(f"{getirilen.chunk.chunk_id} — skor {getirilen.skor:.3f}"):
                     st.text(getirilen.chunk.metin)
-            st.info("Bu pipeline madde numarasını bilmez; kaynak gösteremez.")
+            st.info(
+                "Bu pipeline madde kimliğini **yapısal olarak** taşımaz: chunk'ın "
+                "etiketi `duz-N`'dir. Madde numarası chunk metninde tesadüfen "
+                "görünebilir (düz chunk'ların ~%22'sinde bir madde başlığı var) ve "
+                "o zaman LLM alıntılayabilir — ama bu garantili değildir; chunk "
+                "sınırı başlığı kestiyse kaybolur."
+            )
 
     with sag:
         st.subheader("GraphRAG (Neo4j)")
@@ -73,7 +84,10 @@ if st.button("Sor", type="primary") and soru.strip():
             )
         else:
             st.markdown("**Cevap**")
-            st.write(uretici.uret(soru, baglam))
+            try:
+                st.write(uretici.uret(soru, baglam))
+            except Exception as hata:
+                st.error(f"Üretim başarısız ({uretici.ad}): {hata}")
             st.markdown("**Getirilen parçalar ve graf bağlamı**")
             for getirilen in baglam.getirilenler:
                 madde_no = getirilen.chunk.madde_no

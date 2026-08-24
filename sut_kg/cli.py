@@ -24,6 +24,21 @@ def parse() -> None:
     from sut_kg.extract import metni_cikar
     from sut_kg.parse import maddeleri_ayristir, maddeleri_yaz
 
+    if not config.HAM_PDF.exists():
+        typer.echo(f"Kaynak PDF bulunamadi: {config.HAM_PDF}", err=True)
+        typer.echo(
+            "Bu proje SGK Saglik Uygulama Tebligi'nin (SUT) PDF'ini bekler. "
+            "Telif/dagitim nedeniyle PDF repoda tutulmuyor.",
+            err=True,
+        )
+        typer.echo(
+            "SUT PDF'ini SGK/Resmi Gazete kaynagindan edinip su yola kopyalayin:\n"
+            f"  {config.HAM_PDF}\n"
+            "Ardindan 'uv run sut parse' komutunu tekrar calistirin.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
     typer.echo(f"PDF okunuyor: {config.HAM_PDF}")
     metin, satir_sayfa = metni_cikar(config.HAM_PDF)
     config.METIN.parent.mkdir(parents=True, exist_ok=True)
@@ -152,12 +167,26 @@ def ask(
         typer.echo("Hicbir parca bulunamadi. Indeks bos olabilir.", err=True)
         raise typer.Exit(1)
 
-    typer.echo(uretici.uret(soru, baglam))
+    # Uretim, retrieval'dan ayri bir hata kaynagidir (ornegin Ollama surec
+    # ortasinda olurse). Patlarsa hesaplanmis retrieval sonucunu kaybetmeyelim.
+    uretim_hatasi = False
+    try:
+        typer.echo(uretici.uret(soru, baglam))
+    except Exception as hata:
+        uretim_hatasi = True
+        typer.echo(f"Uretim basarisiz ({uretici.ad}): {hata}", err=True)
+        typer.echo("Getirilen parcalar (uretim olmadan):", err=True)
+        for sira, getirilen in enumerate(baglam.getirilenler, start=1):
+            etiket = getirilen.chunk.madde_no or getirilen.chunk.chunk_id
+            typer.echo(f"  [{sira}] {etiket}  (skor {getirilen.skor:.2f})", err=True)
 
     if baglam.ata_zincirleri:
         typer.echo("\nAta zincirleri:")
         for madde_no, zincir in baglam.ata_zincirleri.items():
             typer.echo(f"  {madde_no} <- {' <- '.join(zincir) if zincir else '(kok)'}")
+
+    if uretim_hatasi:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -189,7 +218,16 @@ def compare(
             typer.echo(f"Calistirilamadi: {hata}", err=True)
             continue
 
-        typer.echo(uretici.uret(soru, baglam))
+        # Uretim de kendi basina patlayabilir (ornegin Ollama surec ortasinda
+        # olurse). Bunu ayri sarmalamak iki seyi garanti eder: (1) bu modun
+        # hesaplanmis retrieval sonucu ekrana yine de basilir, (2) bir modun
+        # uretim hatasi digerini dusurmez -- dongu devam eder.
+        try:
+            typer.echo(uretici.uret(soru, baglam))
+        except Exception as hata:
+            typer.echo(f"Uretim basarisiz ({uretici.ad}): {hata}", err=True)
+            typer.echo("(retrieval sonucu asagida korunuyor)", err=True)
+
         bulunan = [g.chunk.madde_no for g in baglam.getirilenler if g.chunk.madde_no]
         typer.echo(f"\nBulunan maddeler: {bulunan or '(madde bilgisi yok)'}")
         if baglam.ata_zincirleri:
