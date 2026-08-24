@@ -44,7 +44,7 @@ class PatlayanUretici:
 @pytest.fixture
 def sahte_ortam(monkeypatch):
     monkeypatch.setattr("sut_kg.embedding.Gomucu", SahteGomucu)
-    monkeypatch.setattr("sut_kg.pipelines.fabrika.pipeline_kur", lambda mod, gomucu: SahtePipeline(mod))
+    monkeypatch.setattr("sut_kg.pipelines.fabrika.pipeline_kur", lambda mod, gomucu, ata_seviye=None: SahtePipeline(mod))
     monkeypatch.setattr("sut_kg.generation.uretici_sec", lambda ad: PatlayanUretici())
 
 
@@ -96,7 +96,7 @@ def test_ask_uretim_calisirsa_exit_kodu_sifir(monkeypatch):
 
     monkeypatch.setattr("sut_kg.embedding.Gomucu", SahteGomucu)
     monkeypatch.setattr(
-        "sut_kg.pipelines.fabrika.pipeline_kur", lambda mod, gomucu: SahtePipeline(mod)
+        "sut_kg.pipelines.fabrika.pipeline_kur", lambda mod, gomucu, ata_seviye=None: SahtePipeline(mod)
     )
     monkeypatch.setattr("sut_kg.generation.uretici_sec", lambda ad: CalisanUretici())
 

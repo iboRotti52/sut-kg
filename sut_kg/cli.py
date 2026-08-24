@@ -139,6 +139,12 @@ def ask(
     mod: str = typer.Option("graph", help="duz | graph"),
     generator: str = typer.Option("extractive", help="extractive | ollama"),
     k: int = typer.Option(5, help="getirilecek chunk sayisi"),
+    ata_seviye: int = typer.Option(
+        None,
+        "--ata-seviye",
+        help="graph modunda ata genisletme derinligi; 0 kapatir (ablasyon). "
+        "Varsayilan config.ATA_SEVIYE.",
+    ),
 ) -> None:
     """Tek bir pipeline ile soru sorar."""
     from sut_kg.embedding import Gomucu
@@ -153,7 +159,7 @@ def ask(
 
     gomucu = Gomucu()
     try:
-        pipeline = pipeline_kur(mod, gomucu)
+        pipeline = pipeline_kur(mod, gomucu, ata_seviye=ata_seviye)
     except ValueError as hata:
         typer.echo(str(hata), err=True)
         raise typer.Exit(1)
@@ -194,6 +200,12 @@ def compare(
     soru: str,
     generator: str = typer.Option("extractive", help="extractive | ollama"),
     k: int = typer.Option(5),
+    ata_seviye: int = typer.Option(
+        None,
+        "--ata-seviye",
+        help="graph modunda ata genisletme derinligi; 0 kapatir (ablasyon). "
+        "Varsayilan config.ATA_SEVIYE.",
+    ),
 ) -> None:
     """Iki pipeline'i ayni soru uzerinde yan yana calistirir."""
     from sut_kg.embedding import Gomucu
@@ -213,7 +225,7 @@ def compare(
         typer.echo(f"MOD: {mod}")
         typer.echo("=" * 70)
         try:
-            baglam = pipeline_kur(mod, gomucu).ara(soru, k=k)
+            baglam = pipeline_kur(mod, gomucu, ata_seviye=ata_seviye).ara(soru, k=k)
         except Exception as hata:
             typer.echo(f"Calistirilamadi: {hata}", err=True)
             continue

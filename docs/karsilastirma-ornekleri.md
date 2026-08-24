@@ -24,6 +24,14 @@ Bu dosyadaki asıl karşılaştırma §1'deki Ollama koşusudur.
 1735 Chunk / 459 ALT_MADDESI.
 
 **Tekrarlanabilirlik uyarısı:** retrieval (getirilen chunk'lar, skorlar, GRAF_EKLENTISI)
+
+**Ablasyon nasıl tekrarlanır:** ata genişletmesi `--ata-seviye` bayrağıyla kapatılır.
+`--ata-seviye 0` genişletmeyi tamamen devre dışı bırakır, `2` varsayılandır:
+
+```bash
+uv run sut ask "<soru>" --mod graph --generator ollama --ata-seviye 0   # ablasyon
+uv run sut ask "<soru>" --mod graph --generator ollama                  # varsayilan
+```
 deterministiktir ve birebir tekrarlanır. LLM cevapları `temperature=0.1`'de bile
 tekrarlanmaz; aynı komut yeniden koşulduğunda aynı hükümler farklı ayrıntı düzeyinde
 ifade edilebilir. Aşağıdaki alıntılar tek bir koşunun kaydıdır, ortalama değildir.

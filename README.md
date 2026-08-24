@@ -276,8 +276,26 @@ Grafın somut katkısı ölçülebilir bir büyüklüktür:
 | Laron/mecasermin | 8723 | 18 | +0.2% (tavan aşıldı, atalar kırpıldı) |
 
 Ama **eklenen metin cevabı değiştiriyor mu?** Bunu ayrıca test ettik: aynı soru, aynı
-model, aynı top-k, tek fark `GraphRAG(..., ata_seviye=0)` ile ata genişletmesinin
-kapatılması. Üç soru:
+model, aynı top-k, tek fark ata genişletmesinin kapatılması. Bu ablasyon `--ata-seviye`
+bayrağıyla tekrarlanabilir — aşağıdaki sayılar bu komutla yeniden üretilebilir:
+
+```bash
+# ata genisletmesi acik (varsayilan 2 seviye)
+uv run sut ask "Ev hemodiyalizi tedavisi hangi koşullarda ödenir?" --mod graph --generator ollama
+
+# ata genisletmesi kapali (ablasyon)
+uv run sut ask "Ev hemodiyalizi tedavisi hangi koşullarda ödenir?" --mod graph --generator ollama --ata-seviye 0
+```
+
+Ölçülen bağlam boyutları (`--ata-seviye` değerine göre):
+
+| `--ata-seviye` | bağlam | çekirdek | graf eklentisi | eklenen atalar |
+|---|---|---|---|---|
+| 2 (varsayılan) | 4863 | 1292 | **3571** | `2.4.4.D`, `2.4.4.D-1` |
+| 1 | 4828 | 1292 | 3536 | `2.4.4.D-1` |
+| 0 (ablasyon) | 1300 | 1292 | 8 | — |
+
+Üç soru üzerinde koşuldu:
 
 1. **Ev hemodiyalizi** (bağlam 4863 → 1300; atalar çekirdeğin 2,7 katı): cevabın özü
    değişmedi. Değişen tek şey atıf biçimi — ata bloğu başlığı geri getirdiği için model

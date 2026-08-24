@@ -68,7 +68,7 @@ if st.button("Sor", type="primary") and soru.strip():
             st.info(
                 "Bu pipeline madde kimliğini **yapısal olarak** taşımaz: chunk'ın "
                 "etiketi `duz-N`'dir. Madde numarası chunk metninde tesadüfen "
-                "görünebilir (düz chunk'ların ~%22'sinde bir madde başlığı var) ve "
+                "görünebilir (düz chunk'ların %24'ünde bir madde başlığı var) ve "
                 "o zaman LLM alıntılayabilir — ama bu garantili değildir; chunk "
                 "sınırı başlığı kestiyse kaybolur."
             )
