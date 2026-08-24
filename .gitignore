@@ -11,3 +11,4 @@ data/reports/
 *.egg-info/
 .superpowers/
 data/neo4j/
+.claude/

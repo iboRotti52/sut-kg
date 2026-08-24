@@ -2782,16 +2782,17 @@ Tarayıcıda `http://localhost:8501` açılır. Varsayılan soruyu sor ve doğru
 - Sağ kolonda `4.2.6.A-1 ← 4.2.6.A ← 4.2.6` rozeti görünür.
 - Sağ kolondaki "LLM'e verilen tam bağlam" bölümünde `4.2.6.A`'nın "Rapor, en fazla 1 yıl süreyle geçerli" hükmü yer alır; sol kolonda yer almaz.
 
-- [ ] **Step 3: Ekran görüntüsü al**
-
-`docs/gorseller/karsilastirma.png` olarak kaydet.
-
-- [ ] **Step 4: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
-git add app.py docs/gorseller/karsilastirma.png
+git add app.py
 git commit -m "feat: Streamlit yan yana karsilastirma ekrani"
 ```
+
+**Ekran görüntüsü istenmez.** Karşılaştırmanın kalıcı artefaktı
+`docs/karsilastirma-ornekleri.md` (Task 12'de üretildi, Task 14'te genişletilir):
+gerçek `sut compare` çıktısını metin olarak taşır, aranabilir ve diff'lenebilir.
+Bir PNG bunun üstüne doğrulanabilir bir şey eklemez.
 
 ---
 
