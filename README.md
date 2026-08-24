@@ -297,7 +297,7 @@ başlığın *çerçeve* cümleleri olur — cevabı taşıyan hüküm değil.
 
 > **Bu README'nin önceki sürümü burada iki hata yapıyordu ve düzeltilmiştir:** (1) "5
 > sorunun hepsinde GraphRAG doğru madde numarasını isimlendirebildi, düz RAG hiçbirinde"
-> deniyordu — gerçek Ollama koşusunda düz RAG 6/5 soruda madde numarası verdi. (2)
+> deniyordu — gerçek Ollama koşusunda düz RAG 6 sorunun 5'inde madde numarası verdi. (2)
 > Amiral gemisi örnek olarak `4.2.6.A`'daki "1 yıl geçerli" hükmünün ancak ata
 > genişletmesiyle bağlama girdiği iddia ediliyordu — oysa `4.2.6.A` doğrudan top-1
 > chunk, düz RAG de aynı cümleyi getiriyor (`duz-848` tam olarak "Bu rapor en fazla 1
