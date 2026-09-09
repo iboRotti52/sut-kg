@@ -10,5 +10,6 @@ data/reports/
 .pytest_cache/
 *.egg-info/
 .superpowers/
+.agents/
 data/neo4j/
 .claude/
