@@ -8,29 +8,17 @@ def test_gecersiz_mod_hata_verir():
         pipeline_kur("hibrit", gomucu=None)
 
 
-def test_ata_seviye_negatif_olamaz():
-    with pytest.raises(ValueError, match="negatif olamaz"):
-        pipeline_kur("graph", gomucu=None, ata_seviye=-1)
-
-
-def test_duz_mod_ata_seviyeyi_yok_sayar(monkeypatch):
-    """duz pipeline'inin ata genisletmesi yok; bayrak onu etkilememeli."""
+def test_duz_pipeline_kurulur(monkeypatch):
     import sut_kg.stores.chroma_store as cs
 
     monkeypatch.setattr(cs, "ChromaDeposu", lambda *a, **k: object())
-    pipeline = pipeline_kur("duz", gomucu=None, ata_seviye=0)
+    pipeline = pipeline_kur("duz", gomucu=None)
     assert pipeline.ad == "duz"
 
 
-def test_ata_seviye_graph_pipeline_a_gecer(monkeypatch):
-    """--ata-seviye 0 ablasyonu gercekten GraphRAG'e ulasmali."""
+def test_graph_pipeline_text_to_cypher_uretici_icerir(monkeypatch):
     import sut_kg.stores.neo4j_store as ns
 
     monkeypatch.setattr(ns, "Neo4jDeposu", lambda *a, **k: object())
-    pipeline = pipeline_kur("graph", gomucu=None, ata_seviye=0)
-    assert pipeline._ata_seviye == 0
-
-    from sut_kg import config
-
-    varsayilan = pipeline_kur("graph", gomucu=None)
-    assert varsayilan._ata_seviye == config.ATA_SEVIYE
+    pipeline = pipeline_kur("graph", gomucu=None)
+    assert pipeline._cypher_uretici is not None

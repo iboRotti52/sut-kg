@@ -35,6 +35,8 @@ class Baglam:
     metin: str
     ata_zincirleri: dict[str, list[str]] = field(default_factory=dict)
     kardes_basliklari: dict[str, list[str]] = field(default_factory=dict)
+    graf_maddeleri: list[str] = field(default_factory=list)
+    cypher_sorgusu: str | None = None
 
 
 @dataclass(frozen=True)

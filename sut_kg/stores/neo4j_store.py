@@ -1,10 +1,11 @@
 """Pipeline B deposu -- Neo4j graf ve native vektor indeksi."""
 
 import numpy as np
-from neo4j import GraphDatabase
+from neo4j import GraphDatabase, Query, RoutingControl
 
 from sut_kg import config
 from sut_kg.modeller import Chunk, Madde
+from sut_kg.text_to_cypher import cypher_dogrula
 
 VEKTOR_INDEKSI = "chunk_embedding"
 _YAZMA_PARTISI = 500
@@ -127,6 +128,22 @@ class Neo4jDeposu:
             )
             for kayit in kayitlar
         ]
+
+    def cypher_ile_maddeleri_getir(
+        self,
+        cypher: str,
+        madde_nolari: list[str],
+        limit: int = config.GRAF_SONUC_TAVANI,
+    ) -> list[Madde]:
+        """Dogrulanmis text-to-Cypher sorgusunu calistirip maddeleri dondurur."""
+        cypher_dogrula(cypher)
+        kayitlar = self._surucu.execute_query(
+            Query(cypher, timeout=config.CYPHER_QUERY_TIMEOUT),
+            madde_nolari=madde_nolari,
+            limit=limit,
+            routing_=RoutingControl.READ,
+        ).records
+        return [self._madde_kur(kayit) for kayit in kayitlar]
 
     @staticmethod
     def _madde_kur(kayit) -> Madde:

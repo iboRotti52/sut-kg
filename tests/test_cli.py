@@ -21,6 +21,8 @@ def _baglam(chunk_id, madde_no=None, ata_zincirleri=None):
         ],
         metin="birleştirilmiş bağlam",
         ata_zincirleri=ata_zincirleri or {},
+        graf_maddeleri=["4.2.6.A"] if madde_no else [],
+        cypher_sorgusu="MATCH ... LIMIT $limit" if madde_no else None,
     )
 
 
@@ -28,7 +30,7 @@ class SahtePipeline:
     def __init__(self, mod):
         self.ad = mod
 
-    def ara(self, soru, k=5):
+    def ara(self, soru, k=5, **kwargs):
         if self.ad == "duz":
             return _baglam("duz-42")
         return _baglam("4.2.6.A-1#0", "4.2.6.A-1", {"4.2.6.A-1": ["4.2.6.A", "4.2.6"]})
@@ -71,7 +73,8 @@ def test_compare_uretim_hatasinda_retrieval_sonucu_korunur(sahte_ortam):
 
     assert "Bulunan maddeler" in sonuc.output
     assert "4.2.6.A-1" in sonuc.output
-    assert "Graftan eklenen atalar" in sonuc.output
+    assert "Text-to-Cypher ile eklenen maddeler" in sonuc.output
+    assert "Uretilen Cypher" in sonuc.output
 
 
 def test_ask_uretim_hatasinda_retrieval_sonucu_korunur(sahte_ortam):

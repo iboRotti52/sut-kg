@@ -139,11 +139,10 @@ def ask(
     mod: str = typer.Option("graph", help="duz | graph"),
     generator: str = typer.Option("extractive", help="extractive | ollama"),
     k: int = typer.Option(5, help="getirilecek chunk sayisi"),
-    ata_seviye: int = typer.Option(
-        None,
-        "--ata-seviye",
-        help="graph modunda ata genisletme derinligi; 0 kapatir (ablasyon). "
-        "Varsayilan config.ATA_SEVIYE.",
+    graph_genislet: bool = typer.Option(
+        False,
+        "--graph-genislet/--graph-genisletme",
+        help="Text-to-Cypher graf genisletmesini acar; Ollama gerektirir.",
     ),
 ) -> None:
     """Tek bir pipeline ile soru sorar."""
@@ -159,16 +158,29 @@ def ask(
 
     gomucu = Gomucu()
     try:
-        pipeline = pipeline_kur(mod, gomucu, ata_seviye=ata_seviye)
+        pipeline = pipeline_kur(mod, gomucu)
     except ValueError as hata:
         typer.echo(str(hata), err=True)
         raise typer.Exit(1)
     except Exception as hata:
         typer.echo(f"'{mod}' pipeline'i kurulamadi: {hata}", err=True)
-        typer.echo("Once 'sut build-flat' / 'sut build-graph' calistirin.", err=True)
+        typer.echo(
+            "Indeksi olusturdugunuzu; graph modu icin Neo4j ve Ollama'nin "
+            "calistigini kontrol edin.",
+            err=True,
+        )
         raise typer.Exit(1)
 
-    baglam = pipeline.ara(soru, k=k)
+    try:
+        if mod == "graph":
+            baglam = pipeline.ara(soru, k=k, graf_genislet=graph_genislet)
+        else:
+            baglam = pipeline.ara(soru, k=k)
+    except Exception as hata:
+        typer.echo(f"Sorgulama basarisiz: {hata}", err=True)
+        if mod == "graph":
+            typer.echo("Neo4j, Ollama ve text-to-Cypher modelini kontrol edin.", err=True)
+        raise typer.Exit(1)
     if not baglam.getirilenler:
         typer.echo("Hicbir parca bulunamadi. Indeks bos olabilir.", err=True)
         raise typer.Exit(1)
@@ -186,10 +198,10 @@ def ask(
             etiket = getirilen.chunk.madde_no or getirilen.chunk.chunk_id
             typer.echo(f"  [{sira}] {etiket}  (skor {getirilen.skor:.2f})", err=True)
 
-    if baglam.ata_zincirleri:
-        typer.echo("\nAta zincirleri:")
-        for madde_no, zincir in baglam.ata_zincirleri.items():
-            typer.echo(f"  {madde_no} <- {' <- '.join(zincir) if zincir else '(kok)'}")
+    if baglam.graf_maddeleri:
+        typer.echo(f"\nText-to-Cypher ile eklenen maddeler: {baglam.graf_maddeleri}")
+    if baglam.cypher_sorgusu:
+        typer.echo(f"\nUretilen Cypher:\n{baglam.cypher_sorgusu}")
 
     if uretim_hatasi:
         raise typer.Exit(1)
@@ -200,11 +212,10 @@ def compare(
     soru: str,
     generator: str = typer.Option("extractive", help="extractive | ollama"),
     k: int = typer.Option(5),
-    ata_seviye: int = typer.Option(
-        None,
-        "--ata-seviye",
-        help="graph modunda ata genisletme derinligi; 0 kapatir (ablasyon). "
-        "Varsayilan config.ATA_SEVIYE.",
+    graph_genislet: bool = typer.Option(
+        False,
+        "--graph-genislet/--graph-genisletme",
+        help="Graph modunda text-to-Cypher genisletmesini acar; Ollama gerektirir.",
     ),
 ) -> None:
     """Iki pipeline'i ayni soru uzerinde yan yana calistirir."""
@@ -225,7 +236,11 @@ def compare(
         typer.echo(f"MOD: {mod}")
         typer.echo("=" * 70)
         try:
-            baglam = pipeline_kur(mod, gomucu, ata_seviye=ata_seviye).ara(soru, k=k)
+            pipeline = pipeline_kur(mod, gomucu)
+            if mod == "graph":
+                baglam = pipeline.ara(soru, k=k, graf_genislet=graph_genislet)
+            else:
+                baglam = pipeline.ara(soru, k=k)
         except Exception as hata:
             typer.echo(f"Calistirilamadi: {hata}", err=True)
             continue
@@ -242,9 +257,10 @@ def compare(
 
         bulunan = [g.chunk.madde_no for g in baglam.getirilenler if g.chunk.madde_no]
         typer.echo(f"\nBulunan maddeler: {bulunan or '(madde bilgisi yok)'}")
-        if baglam.ata_zincirleri:
-            eklenen = {a for z in baglam.ata_zincirleri.values() for a in z}
-            typer.echo(f"Graftan eklenen atalar: {sorted(eklenen)}")
+        if baglam.graf_maddeleri:
+            typer.echo(f"Text-to-Cypher ile eklenen maddeler: {baglam.graf_maddeleri}")
+        if baglam.cypher_sorgusu:
+            typer.echo(f"Uretilen Cypher:\n{baglam.cypher_sorgusu}")
 
 
 if __name__ == "__main__":

@@ -86,7 +86,8 @@ class OllamaUretici:
 
     def erisilebilir(self) -> bool:
         """Sunucu ayakta mı VE yapılandırılan model yüklü mü?"""
-        erisilebilir, _ = self._durum_kontrol()
+        erisilebilir, sebep = self._durum_kontrol()
+        self._son_durum = (erisilebilir, sebep)
         return erisilebilir
 
     def prompt_kur(self, soru: str, baglam: Baglam) -> str:
@@ -140,9 +141,9 @@ def uretici_sec(ad: str) -> Uretici:
 
     # ad == "ollama"
     ollama = OllamaUretici()
-    erisilebilir, sebep = ollama._durum_kontrol()
-    if erisilebilir:
+    if ollama.erisilebilir():
         return ollama
+    _, sebep = getattr(ollama, "_son_durum", (False, "sunucu_kapali"))
 
     # Erişilemezse, sebebe göre uyarı bas
     if sebep == "model_eksik":
